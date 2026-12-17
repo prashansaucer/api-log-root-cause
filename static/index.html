@@ -1,0 +1,1835 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>API Root Cause &amp; Log Analyzer</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --glass: rgba(16, 24, 41, 0.78);
+      --glass-strong: rgba(20, 30, 52, 0.9);
+      --glass-soft: rgba(255, 255, 255, 0.035);
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(148, 163, 184, 0.3);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --dim: #64748b;
+      --accent: #38bdf8;
+      --ok: #10b981;
+      --ok-soft: rgba(16, 185, 129, 0.15);
+      --warn: #f59e0b;
+      --warn-soft: rgba(245, 158, 11, 0.15);
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.15);
+      --orange: #f97316;
+      --orange-soft: rgba(249, 115, 22, 0.15);
+      --shadow: 0 20px 50px -15px rgba(0, 0, 0, 0.65);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: Inter, "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--sans);
+      color: var(--text);
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(900px 500px at 10% -10%, rgba(56, 189, 248, 0.16), transparent 60%),
+        radial-gradient(800px 460px at 92% 0%, rgba(99, 102, 241, 0.15), transparent 58%);
+      line-height: 1.55;
+      overflow-x: hidden;
+    }
+
+    .container {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 34px 20px 76px;
+    }
+
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .fade-in { animation: fadeSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) both; }
+    .hidden { display: none !important; }
+
+    .glass-card {
+      background: var(--glass);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      box-shadow: var(--shadow);
+    }
+
+    /* Compact Header */
+    .hero-header {
+      text-align: center;
+      margin-bottom: 22px;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #7dd3fc;
+      background: rgba(56, 189, 248, 0.11);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      margin-bottom: 10px;
+    }
+
+    .dot-live {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--ok);
+      box-shadow: 0 0 10px var(--ok);
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: clamp(26px, 4vw, 35px);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      background: linear-gradient(135deg, #ffffff 25%, #bae6fd 72%, #a5b4fc 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .subtitle {
+      margin: 0 auto;
+      color: var(--muted);
+      font-size: 15px;
+      max-width: 600px;
+    }
+
+    /* Buttons */
+    button {
+      font-family: inherit;
+      appearance: none;
+      border: none;
+      cursor: pointer;
+      border-radius: 12px;
+      font-weight: 600;
+      font-size: 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 11px 18px;
+      transition: transform 0.14s ease, box-shadow 0.2s ease, background 0.2s ease, opacity 0.2s ease, border-color 0.2s ease;
+    }
+
+    button:hover:not(:disabled) { transform: translateY(-1px); }
+    button:active:not(:disabled) { transform: translateY(0); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0ea5e9, #4f46e5);
+      color: #ffffff;
+      box-shadow: 0 10px 24px -8px rgba(56, 189, 248, 0.55);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      box-shadow: 0 14px 30px -8px rgba(99, 102, 241, 0.65);
+    }
+
+    .btn-ghost {
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 9px 14px;
+      font-size: 13px;
+    }
+
+    .btn-ghost:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: var(--border-strong);
+    }
+
+    /* Hero URL Checker */
+    .url-hero-card {
+      padding: 24px;
+      margin-bottom: 18px;
+    }
+
+    .url-main-row {
+      display: flex;
+      gap: 10px;
+      align-items: stretch;
+    }
+
+    @media (max-width: 640px) {
+      .url-main-row { flex-direction: column; }
+    }
+
+    .url-input-lg {
+      flex: 1;
+      background: rgba(7, 11, 20, 0.84);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-radius: 13px;
+      padding: 14px 16px;
+      font-family: var(--mono);
+      font-size: 14.5px;
+      outline: none;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .url-input-lg:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
+    }
+
+    .btn-check-lg {
+      padding: 14px 26px;
+      font-size: 15px;
+      font-weight: 700;
+      border-radius: 13px;
+      white-space: nowrap;
+    }
+
+    .quick-chips-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .chips-label {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-right: 4px;
+    }
+
+    .preset-btn {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.045);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .preset-btn:hover:not(:disabled) {
+      border-color: rgba(56, 189, 248, 0.48);
+      background: rgba(56, 189, 248, 0.12);
+    }
+
+    .preset-dot { width: 7px; height: 7px; border-radius: 50%; }
+
+    /* Advanced Options Toggle */
+    details.advanced-toggle {
+      margin-top: 14px;
+      border-top: 1px solid rgba(148, 163, 184, 0.12);
+      padding-top: 12px;
+    }
+
+    details.advanced-toggle summary {
+      cursor: pointer;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--muted);
+      list-style: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      user-select: none;
+    }
+
+    details.advanced-toggle summary::-webkit-details-marker { display: none; }
+    details.advanced-toggle summary:hover { color: var(--text); }
+
+    .advanced-fields {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 12px;
+      align-items: center;
+    }
+
+    .adv-field {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .field-control {
+      background: rgba(7, 11, 20, 0.8);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 7px 10px;
+      font-size: 13px;
+      font-family: var(--mono);
+      outline: none;
+    }
+
+    .field-control:focus { border-color: var(--accent); }
+
+    /* Banners */
+    .status-banner {
+      margin-top: 14px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 13.5px;
+      display: none;
+    }
+
+    .status-banner.error {
+      display: block;
+      background: var(--danger-soft);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fecaca;
+    }
+
+    .status-banner.info {
+      display: block;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #bae6fd;
+    }
+
+    /* Immediate Live Result Card */
+    .live-result-card {
+      padding: 22px 24px;
+      margin-bottom: 22px;
+    }
+
+    .result-banner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      padding: 16px 18px;
+      border-radius: 14px;
+      margin-bottom: 18px;
+    }
+
+    .result-banner.healthy {
+      background: var(--ok-soft);
+      border: 1px solid rgba(16, 185, 129, 0.42);
+    }
+
+    .result-banner.warning {
+      background: var(--warn-soft);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+    }
+
+    .result-banner.critical {
+      background: var(--danger-soft);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+    }
+
+    .banner-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .banner-title {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .result-banner.healthy .banner-title { color: #34d399; }
+    .result-banner.warning .banner-title { color: #fbbf24; }
+    .result-banner.critical .banner-title { color: #f87171; }
+
+    .latency-pill {
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 700;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: rgba(7, 11, 20, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: var(--text);
+    }
+
+    .tested-target {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      color: var(--muted);
+      word-break: break-all;
+    }
+
+    .export-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .plain-summary {
+      margin: 0 0 16px;
+      padding: 13px 16px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid var(--border);
+      font-size: 15px;
+      color: #e2e8f0;
+    }
+
+    .plain-summary strong {
+      color: #ffffff;
+      margin-right: 6px;
+    }
+
+    .fix-box {
+      padding: 15px 18px;
+      border-radius: 12px;
+      background: rgba(16, 185, 129, 0.07);
+      border: 1px solid rgba(16, 185, 129, 0.25);
+    }
+
+    .fix-box-title {
+      margin: 0 0 10px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #6ee7b7;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .fix-steps-ol {
+      margin: 0;
+      padding-left: 20px;
+      display: grid;
+      gap: 6px;
+      font-size: 14px;
+      color: #d1fae5;
+    }
+
+    /* Collapsed Technical Details */
+    details.tech-details {
+      margin-top: 16px;
+      border-top: 1px solid rgba(148, 163, 184, 0.14);
+      padding-top: 14px;
+    }
+
+    details.tech-details summary {
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      list-style: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      user-select: none;
+    }
+
+    details.tech-details summary::-webkit-details-marker { display: none; }
+    details.tech-details summary:hover { color: var(--text); }
+
+    .preview-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.4fr;
+      gap: 14px;
+      margin-top: 14px;
+    }
+
+    @media (max-width: 780px) { .preview-grid { grid-template-columns: 1fr; } }
+
+    .preview-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin: 0 0 6px;
+    }
+
+    .code-box {
+      margin: 0;
+      padding: 12px;
+      border-radius: 10px;
+      background: rgba(6, 10, 18, 0.86);
+      border: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.5;
+      color: #cbd5e1;
+      max-height: 240px;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    /* Secondary Collapsible: Analyze Server Logs Instead */
+    details.logs-drawer {
+      padding: 18px 22px;
+      margin-top: 10px;
+    }
+
+    details.logs-drawer > summary {
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      user-select: none;
+    }
+
+    details.logs-drawer > summary::-webkit-details-marker { display: none; }
+
+    .drawer-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .drawer-sub {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .drawer-body {
+      margin-top: 18px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+    }
+
+    .panel-topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .tabs {
+      display: inline-flex;
+      background: rgba(7, 11, 20, 0.7);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 4px;
+      gap: 4px;
+    }
+
+    .tab-btn {
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      color: var(--muted);
+      background: transparent;
+    }
+
+    .tab-btn.active {
+      background: rgba(56, 189, 248, 0.16);
+      color: #e0f2fe;
+      border: 1px solid rgba(56, 189, 248, 0.32);
+    }
+
+    .presets-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      margin-bottom: 14px;
+      border-radius: 11px;
+      background: rgba(7, 11, 20, 0.5);
+      border: 1px solid var(--border);
+    }
+
+    .dropzone {
+      border: 1.5px dashed rgba(148, 163, 184, 0.34);
+      border-radius: 13px;
+      background: rgba(9, 14, 26, 0.55);
+      padding: 22px 18px;
+      text-align: center;
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+
+    .dropzone.drag-over {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.09);
+    }
+
+    .dropzone-title { font-size: 14.5px; font-weight: 600; margin: 0 0 4px; }
+    .dropzone-sub { font-size: 12.5px; color: var(--muted); margin: 0 0 12px; }
+
+    .upload-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .file-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      color: #a7f3d0;
+      font-size: 12px;
+      font-family: var(--mono);
+    }
+
+    .paste-area {
+      width: 100%;
+      min-height: 140px;
+      resize: vertical;
+      background: rgba(7, 11, 20, 0.8);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      outline: none;
+    }
+
+    .paste-area:focus { border-color: var(--accent); }
+
+    .paste-footer {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    /* Log Analysis Results */
+    .log-results-wrap {
+      margin-top: 22px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+    }
+
+    .results-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .health-wrapper { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+    .health-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--glass-strong);
+    }
+
+    .health-badge.healthy { border-color: rgba(16, 185, 129, 0.42); background: var(--ok-soft); }
+    .health-badge.warning { border-color: rgba(245, 158, 11, 0.45); background: var(--warn-soft); }
+    .health-badge.critical { border-color: rgba(239, 68, 68, 0.48); background: var(--danger-soft); }
+
+    .health-score-num { font-size: 20px; font-weight: 800; }
+    .health-meta { display: flex; flex-direction: column; line-height: 1.2; }
+    .health-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+    .health-status-text { font-size: 13.5px; font-weight: 700; }
+
+    .healthy .health-score-num, .healthy .health-status-text { color: #34d399; }
+    .warning .health-score-num, .warning .health-status-text { color: #fbbf24; }
+    .critical .health-score-num, .critical .health-status-text { color: #f87171; }
+
+    .source-tag {
+      font-size: 12px;
+      color: var(--muted);
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: var(--glass-soft);
+      border: 1px solid var(--border);
+      font-family: var(--mono);
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .stat-card {
+      background: rgba(10, 16, 29, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 15px 16px;
+    }
+
+    .stat-label { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 4px; }
+    .stat-value { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
+    .stat-sub { margin-top: 3px; font-size: 12px; color: var(--dim); }
+
+    .text-danger { color: #f87171; }
+    .text-warn { color: #fbbf24; }
+    .text-accent { color: #7dd3fc; }
+
+    .sub-panel {
+      background: rgba(10, 16, 29, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+
+    .section-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .section-title { margin: 0; font-size: 16px; font-weight: 700; }
+    .section-subtitle { font-size: 12px; color: var(--muted); }
+
+    .chart-grid { display: grid; grid-template-columns: 170px 1fr; gap: 20px; align-items: center; }
+    @media (max-width: 640px) { .chart-grid { grid-template-columns: 1fr; } }
+
+    .donut-wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; }
+    .donut-center { position: absolute; text-align: center; pointer-events: none; }
+    .donut-center strong { display: block; font-size: 20px; font-weight: 800; line-height: 1.1; }
+    .donut-center span { font-size: 10.5px; color: var(--muted); text-transform: uppercase; }
+
+    .bars-list { display: grid; gap: 8px; }
+    .bar-row { display: grid; grid-template-columns: 74px 1fr 86px; align-items: center; gap: 10px; padding: 5px 8px; border-radius: 8px; }
+    .bar-row.clickable { cursor: pointer; }
+    .bar-row.clickable:hover { background: rgba(255, 255, 255, 0.045); }
+    .bar-code { font-family: var(--mono); font-size: 12.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
+    .code-dot { width: 8px; height: 8px; border-radius: 50%; }
+    .bar-track { height: 9px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; }
+    .bar-count { text-align: right; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+
+    .filter-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
+    .chips-group { display: flex; flex-wrap: wrap; gap: 7px; }
+    .chip { padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; font-family: var(--mono); color: var(--muted); background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border); }
+    .chip.active { background: rgba(56, 189, 248, 0.18); color: #e0f2fe; border-color: rgba(56, 189, 248, 0.5); }
+
+    .search-wrap { position: relative; flex: 1 1 240px; max-width: 320px; }
+    .search-wrap svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--dim); pointer-events: none; }
+    .search-input { width: 100%; background: rgba(7, 11, 20, 0.75); color: var(--text); border: 1px solid var(--border); border-radius: 9px; padding: 8px 11px 8px 33px; font-size: 13px; font-family: inherit; outline: none; }
+    .search-input:focus { border-color: var(--accent); }
+
+    .cause-list { display: grid; gap: 12px; }
+    .cause-card { background: rgba(12, 19, 34, 0.85); border: 1px solid var(--border); border-radius: 13px; padding: 16px; }
+    .cause-card.sev-critical { border-left: 4px solid var(--danger); }
+    .cause-card.sev-high { border-left: 4px solid var(--orange); }
+    .cause-card.sev-medium { border-left: 4px solid var(--warn); }
+
+    .cause-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .cause-title-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .cause-title { margin: 0; font-size: 16px; font-weight: 700; }
+
+    .sev-badge { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 2px 8px; border-radius: 999px; }
+    .sev-badge.critical { background: var(--danger-soft); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); }
+    .sev-badge.high { background: var(--orange-soft); color: #fdba74; border: 1px solid rgba(249, 115, 22, 0.4); }
+    .sev-badge.medium { background: var(--warn-soft); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.4); }
+
+    .count-pill { font-family: var(--mono); font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border); }
+    .meta-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .tag { font-family: var(--mono); font-size: 11.5px; padding: 2px 8px; border-radius: 6px; background: rgba(148, 163, 184, 0.1); border: 1px solid rgba(148, 163, 184, 0.2); color: #cbd5e1; }
+    .tag.http { color: #fca5a5; background: rgba(239, 68, 68, 0.1); border-color: rgba(239, 68, 68, 0.28); }
+
+    .checklist { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+    .checklist label { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: #d1fae5; cursor: pointer; }
+    .checklist input[type="checkbox"] { margin-top: 3px; accent-color: var(--ok); }
+    .checklist input[type="checkbox"]:checked + span { text-decoration: line-through; opacity: 0.65; }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th, td { text-align: left; padding: 10px; border-bottom: 1px solid var(--border); }
+    th { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+    td.mono { font-family: var(--mono); font-size: 12.5px; }
+
+    .lines-viewer { max-height: 300px; overflow-y: auto; border-radius: 10px; border: 1px solid var(--border); background: rgba(6, 10, 18, 0.85); margin-top: 10px; }
+    .log-line-row { display: grid; grid-template-columns: 52px 66px 74px 1fr; gap: 8px; align-items: baseline; padding: 9px 12px; border-bottom: 1px solid rgba(148, 163, 184, 0.1); font-family: var(--mono); font-size: 12px; }
+    .log-line-row:last-child { border-bottom: none; }
+    @media (max-width: 700px) { .log-line-row { grid-template-columns: 1fr; gap: 3px; } }
+    .line-num { color: var(--dim); }
+    .line-latency { color: var(--muted); }
+    .line-raw { color: #e2e8f0; word-break: break-word; }
+
+    .empty-note { margin: 0; color: var(--muted); font-size: 13.5px; padding: 6px 0; }
+
+    .toast {
+      position: fixed;
+      right: 24px;
+      bottom: 24px;
+      padding: 11px 18px;
+      border-radius: 12px;
+      background: rgba(16, 185, 129, 0.95);
+      color: #052e16;
+      font-weight: 700;
+      font-size: 13.5px;
+      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      transform: translateY(12px);
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 999;
+    }
+
+    .toast.show { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="hero-header fade-in">
+      <div class="eyebrow">
+        <span class="dot-live"></span>
+        Instant API Diagnostics &middot; In-Memory Only
+      </div>
+      <h1>API Root Cause &amp; Log Analyzer</h1>
+      <p class="subtitle">
+        Paste any public API URL to immediately check its health, latency, what went wrong, and how to fix it.
+      </p>
+    </header>
+
+    <!-- Hero View: Live API URL Checker -->
+    <section class="glass-card url-hero-card fade-in">
+      <div class="url-main-row">
+        <input
+          id="liveUrlInput"
+          class="url-input-lg"
+          type="url"
+          placeholder="https://api.example.com/v1/health"
+          aria-label="API URL to check"
+        />
+        <button id="checkLiveUrlBtn" class="btn-primary btn-check-lg" type="button">Check API</button>
+      </div>
+
+      <div class="quick-chips-row">
+        <span class="chips-label">Quick Test:</span>
+        <button class="preset-btn" type="button" data-test-url="https://jsonplaceholder.typicode.com/todos/1" data-test-method="GET">
+          <span class="preset-dot" style="background:#10b981;"></span>Healthy JSON (200)
+        </button>
+        <button class="preset-btn" type="button" data-test-url="https://httpbin.org/status/500" data-test-method="GET">
+          <span class="preset-dot" style="background:#ef4444;"></span>Simulated 500 Error
+        </button>
+        <button class="preset-btn" type="button" data-test-url="https://httpbin.org/status/404" data-test-method="GET">
+          <span class="preset-dot" style="background:#f59e0b;"></span>Simulated 404 Not Found
+        </button>
+        <button class="preset-btn" type="button" data-test-url="https://httpbin.org/status/429" data-test-method="GET">
+          <span class="preset-dot" style="background:#f97316;"></span>Simulated 429 Rate Limit
+        </button>
+      </div>
+
+      <details class="advanced-toggle">
+        <summary>&#9881; Advanced Options (Method &amp; Timeout)</summary>
+        <div class="advanced-fields">
+          <label class="adv-field">
+            Method
+            <select id="liveMethodSelect" class="field-control">
+              <option value="GET" selected>GET</option>
+              <option value="HEAD">HEAD</option>
+              <option value="POST">POST</option>
+              <option value="PUT">PUT</option>
+              <option value="DELETE">DELETE</option>
+              <option value="OPTIONS">OPTIONS</option>
+            </select>
+          </label>
+          <label class="adv-field">
+            Timeout
+            <select id="liveTimeoutSelect" class="field-control">
+              <option value="5">5s</option>
+              <option value="8" selected>8s</option>
+              <option value="12">12s</option>
+              <option value="15">15s</option>
+            </select>
+          </label>
+        </div>
+      </details>
+
+      <div id="liveBanner" class="status-banner" role="alert"></div>
+    </section>
+
+    <!-- Immediate Live URL Result Card (visible right at the top, no scroll needed) -->
+    <section id="liveResultsSection" class="glass-card live-result-card fade-in hidden">
+      <div id="liveResultBanner" class="result-banner healthy">
+        <div class="banner-left">
+          <h2 id="liveBannerTitle" class="banner-title">Healthy (200 OK)</h2>
+          <span id="liveLatencyPill" class="latency-pill">0 ms</span>
+          <span id="liveTargetTag" class="tested-target">GET https://...</span>
+        </div>
+        <div class="export-actions">
+          <button id="copyLiveReportBtn" class="btn-ghost" type="button">Copy Summary Report</button>
+          <button id="downloadLiveMdBtn" class="btn-ghost" type="button">Download Report (.md)</button>
+        </div>
+      </div>
+
+      <p id="livePlainSummary" class="plain-summary"></p>
+
+      <div class="fix-box">
+        <h3 class="fix-box-title">How to fix it</h3>
+        <ol id="liveFixStepsList" class="fix-steps-ol"></ol>
+      </div>
+
+      <details class="tech-details">
+        <summary>&#9656; Technical Details (Response Headers &amp; Body Preview)</summary>
+        <div class="preview-grid">
+          <div>
+            <p class="preview-label">Response Headers</p>
+            <pre id="liveHeadersPreview" class="code-box">No headers returned.</pre>
+          </div>
+          <div>
+            <p class="preview-label">Response Body Preview</p>
+            <pre id="liveBodyPreview" class="code-box">(Empty response body)</pre>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- Secondary Collapsible Section: Analyze Server Logs Instead -->
+    <details id="serverLogsSection" class="glass-card logs-drawer fade-in">
+      <summary>
+        <div>
+          <div class="drawer-title">Analyze Server Logs Instead</div>
+          <div class="drawer-sub">Upload a .log/.txt/.json file, paste raw log lines, or run the sample crash log</div>
+        </div>
+        <span class="btn-ghost" style="pointer-events:none;">Expand Log Analyzer &#9662;</span>
+      </summary>
+
+      <div class="drawer-body">
+        <div class="panel-topbar">
+          <div class="tabs" role="tablist" aria-label="Log input mode">
+            <button id="tabUploadBtn" class="tab-btn active" type="button" role="tab" aria-selected="true">Upload Log File</button>
+            <button id="tabPasteBtn" class="tab-btn" type="button" role="tab" aria-selected="false">Paste Raw Logs</button>
+          </div>
+          <button id="runSampleBtn" class="btn-ghost" type="button">Run Sample Crash Log</button>
+        </div>
+
+        <div class="presets-bar">
+          <span class="chips-label">Log Presets:</span>
+          <button class="preset-btn" type="button" data-preset="gateway_timeout">
+            <span class="preset-dot" style="background:#ef4444;"></span>Gateway Timeout (502)
+          </button>
+          <button class="preset-btn" type="button" data-preset="db_pool">
+            <span class="preset-dot" style="background:#f97316;"></span>DB Pool Exhausted (500)
+          </button>
+          <button class="preset-btn" type="button" data-preset="rate_limit">
+            <span class="preset-dot" style="background:#f59e0b;"></span>Rate Limit Storm (429)
+          </button>
+          <button class="preset-btn" type="button" data-preset="healthy">
+            <span class="preset-dot" style="background:#10b981;"></span>Healthy Traffic (200)
+          </button>
+        </div>
+
+        <!-- Log Tab 1: Upload -->
+        <div id="uploadTabPanel">
+          <div id="dropzone" class="dropzone">
+            <p class="dropzone-title">Drag &amp; drop your API log file here</p>
+            <p class="dropzone-sub">Processed strictly in memory &mdash; supports key=value, JSON lines, and HTTP access logs</p>
+            <input id="logFileInput" class="hidden" type="file" accept=".log,.txt,.json,text/plain,application/json" />
+            <div class="upload-actions">
+              <button id="browseFileBtn" class="btn-ghost" type="button">Browse File</button>
+              <button id="analyzeFileBtn" class="btn-primary" type="button">Analyze Uploaded Log</button>
+            </div>
+            <div id="selectedFileBadge" class="file-pill hidden"></div>
+          </div>
+        </div>
+
+        <!-- Log Tab 2: Paste -->
+        <div id="pasteTabPanel" class="hidden">
+          <textarea
+            id="rawLogsTextarea"
+            class="paste-area"
+            spellcheck="false"
+            placeholder='Paste raw log lines here, e.g.:
+2026-12-17T23:01:08Z level=ERROR status=502 endpoint=/api/v1/payments/charge latency_ms=5014 msg="upstream gateway timeout"'
+          ></textarea>
+          <div class="paste-footer">
+            <span class="drawer-sub">Sent to <code>/api/analyze-file</code> as an in-memory <code>.log</code> upload.</span>
+            <div style="display:flex; gap:8px;">
+              <button id="clearPasteBtn" class="btn-ghost" type="button">Clear</button>
+              <button id="analyzePasteBtn" class="btn-primary" type="button">Analyze Pasted Logs</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="logBanner" class="status-banner" role="alert"></div>
+
+        <!-- Log Analysis Results -->
+        <div id="resultsSection" class="log-results-wrap hidden">
+          <div class="results-toolbar">
+            <div class="health-wrapper">
+              <div id="healthBadge" class="health-badge">
+                <span id="healthScoreNum" class="health-score-num">100</span>
+                <div class="health-meta">
+                  <span class="health-label">API Health Score</span>
+                  <span id="healthStatusText" class="health-status-text">Healthy</span>
+                </div>
+              </div>
+              <span id="sourceTag" class="source-tag">Source: sample</span>
+            </div>
+
+            <div class="export-actions">
+              <button id="copyReportBtn" class="btn-ghost" type="button">Copy Summary Report</button>
+              <button id="downloadMdBtn" class="btn-ghost" type="button">Download Report (.md)</button>
+            </div>
+          </div>
+
+          <div class="stats-grid">
+            <div class="stat-card">
+              <div class="stat-label">Total Log Lines</div>
+              <div id="statTotalLines" class="stat-value">0</div>
+              <div class="stat-sub">Non-empty entries parsed</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Failure Count</div>
+              <div id="statFailureCount" class="stat-value text-danger">0</div>
+              <div class="stat-sub">HTTP 4xx / 5xx responses</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Error Rate</div>
+              <div id="statErrorRate" class="stat-value text-warn">0%</div>
+              <div class="stat-sub">Failed share of traffic</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Avg Latency</div>
+              <div id="statAvgLatency" class="stat-value text-accent">0 ms</div>
+              <div class="stat-sub">Mean response duration</div>
+            </div>
+          </div>
+
+          <div class="sub-panel">
+            <div class="section-header">
+              <h3 class="section-title">Status Breakdown</h3>
+              <span class="section-subtitle">Click a failure bar to filter</span>
+            </div>
+            <div id="statusChartArea"></div>
+          </div>
+
+          <div class="filter-bar">
+            <div id="statusFilterChips" class="chips-group" role="group" aria-label="Filter root causes by status"></div>
+            <div class="search-wrap">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input id="searchInput" class="search-input" type="search" placeholder="Search root causes or endpoints..." />
+            </div>
+          </div>
+
+          <div class="sub-panel">
+            <div class="section-header">
+              <h3 class="section-title">Root Causes &amp; Fix Checklists</h3>
+              <span id="causesCountNote" class="section-subtitle"></span>
+            </div>
+            <div id="rootCausesContainer" class="cause-list"></div>
+          </div>
+
+          <div class="sub-panel">
+            <div class="section-header">
+              <h3 class="section-title">Top Failing Endpoints</h3>
+              <span id="endpointsCountNote" class="section-subtitle"></span>
+            </div>
+            <div id="endpointsContainer" class="table-wrap"></div>
+          </div>
+
+          <div class="sub-panel" style="margin-bottom:0;">
+            <div class="section-header">
+              <h3 class="section-title">Failing Log Lines Viewer</h3>
+              <span id="linesCountNote" class="section-subtitle"></span>
+            </div>
+            <div class="filter-bar" style="margin-bottom:0;">
+              <div id="linesFilterChips" class="chips-group" role="group" aria-label="Filter failing log lines"></div>
+              <div class="search-wrap">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <input id="linesSearchInput" class="search-input" type="search" placeholder="Search failing log lines..." />
+              </div>
+            </div>
+            <div id="failingLinesContainer" class="lines-viewer"></div>
+          </div>
+        </div>
+      </div>
+    </details>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite">Copied!</div>
+
+  <script>
+    const SCENARIO_PRESETS = {
+      gateway_timeout: {
+        label: "Gateway Timeout (502)",
+        filename: "preset-gateway-timeout.log",
+        logs: [
+          '2026-12-17T23:40:01Z level=INFO status=200 endpoint=/api/v1/health latency_ms=9 msg="health check ok"',
+          '2026-12-17T23:40:03Z level=ERROR status=502 endpoint=/api/v1/payments/charge latency_ms=5012 msg="upstream gateway timeout waiting for stripe-proxy"',
+          '2026-12-17T23:40:05Z level=ERROR status=502 endpoint=/api/v1/payments/charge latency_ms=5018 msg="upstream gateway timeout waiting for stripe-proxy"',
+          '2026-12-17T23:40:08Z level=ERROR status=502 endpoint=/api/v1/shipping/quotes latency_ms=4205 msg="bad gateway: connection refused by carrier-service"',
+          '2026-12-17T23:40:10Z level=ERROR status=504 endpoint=/api/v1/payments/refund latency_ms=10004 msg="gateway timeout: upstream read deadline exceeded"',
+          '2026-12-17T23:40:12Z level=INFO status=200 endpoint=/api/v1/users/me latency_ms=38 msg="session verified"'
+        ].join("\n")
+      },
+      db_pool: {
+        label: "DB Pool Exhausted (500)",
+        filename: "preset-db-pool.log",
+        logs: [
+          '2026-12-17T23:41:01Z level=INFO status=200 endpoint=/api/v1/catalog latency_ms=44 msg="catalog served from cache"',
+          '2026-12-17T23:41:04Z level=ERROR status=500 endpoint=/api/v1/orders/checkout latency_ms=2150 msg="database connection pool exhausted: timeout acquiring pg connection"',
+          '2026-12-17T23:41:06Z level=ERROR status=500 endpoint=/api/v1/orders/checkout latency_ms=2290 msg="database connection pool exhausted: max_connections=50 reached"',
+          '2026-12-17T23:41:09Z level=ERROR status=500 endpoint=/api/v1/invoices/export latency_ms=1980 msg="database deadlock detected while updating ledger"',
+          '2026-12-17T23:41:11Z level=INFO status=200 endpoint=/api/v1/health latency_ms=11 msg="health check ok"'
+        ].join("\n")
+      },
+      rate_limit: {
+        label: "Rate Limit Storm (429)",
+        filename: "preset-rate-limit.log",
+        logs: [
+          '2026-12-17T23:42:01Z level=INFO status=200 endpoint=/api/v1/search latency_ms=32 msg="search ok"',
+          '2026-12-17T23:42:02Z level=WARN status=429 endpoint=/api/v1/search latency_ms=8 msg="rate limit exceeded for client ip 203.0.113.42"',
+          '2026-12-17T23:42:03Z level=WARN status=429 endpoint=/api/v1/search latency_ms=7 msg="rate limit exceeded: burst quota depleted for api_key=pub_8821"',
+          '2026-12-17T23:42:04Z level=WARN status=429 endpoint=/api/v1/auth/login latency_ms=11 msg="rate limit exceeded: too many login attempts from subnet"',
+          '2026-12-17T23:42:06Z level=WARN status=429 endpoint=/api/v1/search latency_ms=9 msg="rate limit exceeded: client throttle active"',
+          '2026-12-17T23:42:09Z level=INFO status=200 endpoint=/api/v1/users/profile latency_ms=41 msg="profile loaded"'
+        ].join("\n")
+      },
+      healthy: {
+        label: "Healthy Traffic (200)",
+        filename: "preset-healthy.log",
+        logs: [
+          '2026-12-17T23:43:01Z level=INFO status=200 endpoint=/api/v1/health latency_ms=9 msg="health check ok"',
+          '2026-12-17T23:43:02Z level=INFO status=200 endpoint=/api/v1/users/profile latency_ms=34 msg="profile fetched"',
+          '2026-12-17T23:43:04Z level=INFO status=200 endpoint=/api/v1/orders latency_ms=62 msg="orders listed"',
+          '2026-12-17T23:43:06Z level=INFO status=200 endpoint=/api/v1/search latency_ms=48 msg="search results returned"',
+          '2026-12-17T23:43:08Z level=INFO status=200 endpoint=/api/v1/payments/status latency_ms=27 msg="payment status verified"',
+          '2026-12-17T23:43:10Z level=INFO status=200 endpoint=/api/v1/health latency_ms=10 msg="health check ok"'
+        ].join("\n")
+      }
+    };
+
+    const state = {
+      data: null,
+      liveData: null,
+      sourceLabel: "",
+      selectedStatus: "ALL",
+      searchQuery: "",
+      linesStatusFilter: "ALL",
+      linesSearchQuery: "",
+      selectedFile: null
+    };
+
+    const el = {
+      liveUrlInput: document.getElementById("liveUrlInput"),
+      checkLiveUrlBtn: document.getElementById("checkLiveUrlBtn"),
+      liveMethodSelect: document.getElementById("liveMethodSelect"),
+      liveTimeoutSelect: document.getElementById("liveTimeoutSelect"),
+      liveBanner: document.getElementById("liveBanner"),
+      liveResultsSection: document.getElementById("liveResultsSection"),
+      liveResultBanner: document.getElementById("liveResultBanner"),
+      liveBannerTitle: document.getElementById("liveBannerTitle"),
+      liveLatencyPill: document.getElementById("liveLatencyPill"),
+      liveTargetTag: document.getElementById("liveTargetTag"),
+      copyLiveReportBtn: document.getElementById("copyLiveReportBtn"),
+      downloadLiveMdBtn: document.getElementById("downloadLiveMdBtn"),
+      livePlainSummary: document.getElementById("livePlainSummary"),
+      liveFixStepsList: document.getElementById("liveFixStepsList"),
+      liveHeadersPreview: document.getElementById("liveHeadersPreview"),
+      liveBodyPreview: document.getElementById("liveBodyPreview"),
+      serverLogsSection: document.getElementById("serverLogsSection"),
+      tabUploadBtn: document.getElementById("tabUploadBtn"),
+      tabPasteBtn: document.getElementById("tabPasteBtn"),
+      uploadTabPanel: document.getElementById("uploadTabPanel"),
+      pasteTabPanel: document.getElementById("pasteTabPanel"),
+      dropzone: document.getElementById("dropzone"),
+      fileInput: document.getElementById("logFileInput"),
+      browseFileBtn: document.getElementById("browseFileBtn"),
+      analyzeFileBtn: document.getElementById("analyzeFileBtn"),
+      selectedFileBadge: document.getElementById("selectedFileBadge"),
+      rawLogsTextarea: document.getElementById("rawLogsTextarea"),
+      clearPasteBtn: document.getElementById("clearPasteBtn"),
+      analyzePasteBtn: document.getElementById("analyzePasteBtn"),
+      runSampleBtn: document.getElementById("runSampleBtn"),
+      logBanner: document.getElementById("logBanner"),
+      resultsSection: document.getElementById("resultsSection"),
+      healthBadge: document.getElementById("healthBadge"),
+      healthScoreNum: document.getElementById("healthScoreNum"),
+      healthStatusText: document.getElementById("healthStatusText"),
+      sourceTag: document.getElementById("sourceTag"),
+      copyReportBtn: document.getElementById("copyReportBtn"),
+      downloadMdBtn: document.getElementById("downloadMdBtn"),
+      statTotalLines: document.getElementById("statTotalLines"),
+      statFailureCount: document.getElementById("statFailureCount"),
+      statErrorRate: document.getElementById("statErrorRate"),
+      statAvgLatency: document.getElementById("statAvgLatency"),
+      statusChartArea: document.getElementById("statusChartArea"),
+      statusFilterChips: document.getElementById("statusFilterChips"),
+      searchInput: document.getElementById("searchInput"),
+      causesCountNote: document.getElementById("causesCountNote"),
+      rootCausesContainer: document.getElementById("rootCausesContainer"),
+      endpointsCountNote: document.getElementById("endpointsCountNote"),
+      endpointsContainer: document.getElementById("endpointsContainer"),
+      linesFilterChips: document.getElementById("linesFilterChips"),
+      linesSearchInput: document.getElementById("linesSearchInput"),
+      linesCountNote: document.getElementById("linesCountNote"),
+      failingLinesContainer: document.getElementById("failingLinesContainer"),
+      toast: document.getElementById("toast")
+    };
+
+    function escapeHtml(value) {
+      return String(value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function showBanner(target, message, type) {
+      target.textContent = message;
+      target.className = "status-banner " + type;
+    }
+
+    function clearBanner(target) {
+      target.textContent = "";
+      target.className = "status-banner";
+    }
+
+    function setLoading(isLoading) {
+      el.checkLiveUrlBtn.disabled = isLoading;
+      el.runSampleBtn.disabled = isLoading;
+      el.analyzeFileBtn.disabled = isLoading;
+      el.analyzePasteBtn.disabled = isLoading;
+      el.browseFileBtn.disabled = isLoading;
+      document.querySelectorAll(".preset-btn").forEach((btn) => { btn.disabled = isLoading; });
+    }
+
+    function showToast(message) {
+      el.toast.textContent = message;
+      el.toast.classList.add("show");
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => el.toast.classList.remove("show"), 2200);
+    }
+
+    /* Live API URL Checker */
+    function formatLiveBannerTitle(data) {
+      if (data.healthy) {
+        return data.status_code === 200 ? "Healthy (200 OK)" : `Healthy (${data.status_code} OK)`;
+      }
+      if (data.status_code !== null && data.status_code !== undefined) {
+        return `Problem Found (${data.status_code})`;
+      }
+      const isTimeout = (data.root_cause || "").toLowerCase().includes("timeout");
+      return isTimeout ? "Problem Found (Timeout)" : "Problem Found (Connection Error)";
+    }
+
+    function renderLiveCheck(data) {
+      state.liveData = data;
+      const cls = data.healthy ? "healthy" : (data.severity === "critical" ? "critical" : "warning");
+
+      el.liveResultBanner.className = "result-banner " + cls;
+      el.liveBannerTitle.textContent = formatLiveBannerTitle(data);
+      el.liveLatencyPill.textContent = `${data.latency_ms} ms`;
+      el.liveTargetTag.textContent = `${data.method} ${data.url}`;
+
+      const summaryHeading = data.healthy ? "What happened:" : "What went wrong:";
+      const errorSuffix = data.error ? ` (${data.error})` : "";
+      el.livePlainSummary.innerHTML = `<strong>${summaryHeading}</strong>${escapeHtml(data.what_happened)}${escapeHtml(errorSuffix)}`;
+
+      const steps = Array.isArray(data.fix_steps) ? data.fix_steps : [];
+      el.liveFixStepsList.innerHTML = steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("");
+
+      const headerEntries = Object.entries(data.headers || {});
+      el.liveHeadersPreview.textContent = headerEntries.length
+        ? headerEntries.map(([k, v]) => `${k}: ${v}`).join("\n")
+        : "No headers returned.";
+      el.liveBodyPreview.textContent = data.body_preview || "(Empty response body)";
+
+      el.liveResultsSection.classList.remove("hidden");
+    }
+
+    async function runLiveUrlCheck() {
+      const rawUrl = el.liveUrlInput.value.trim();
+      const method = el.liveMethodSelect.value || "GET";
+      const timeoutSec = Number(el.liveTimeoutSelect.value || 8);
+
+      if (!rawUrl) {
+        showBanner(el.liveBanner, "Please paste a public http:// or https:// API URL.", "error");
+        return;
+      }
+
+      clearBanner(el.liveBanner);
+      setLoading(true);
+      showBanner(el.liveBanner, `Checking ${method} ${rawUrl}...`, "info");
+      try {
+        const res = await fetch("/api/check-url", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: rawUrl, method, timeout_sec: timeoutSec })
+        });
+        const payload = await res.json();
+        if (!res.ok) {
+          throw new Error(payload.detail || "URL check failed.");
+        }
+        clearBanner(el.liveBanner);
+        renderLiveCheck(payload);
+      } catch (err) {
+        showBanner(el.liveBanner, err.message || "Unable to check API URL.", "error");
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    function buildLiveMarkdownReport() {
+      if (!state.liveData) return "";
+      const d = state.liveData;
+      const steps = Array.isArray(d.fix_steps) ? d.fix_steps : [];
+      const headersText = Object.entries(d.headers || {}).map(([k, v]) => `${k}: ${v}`).join("\n");
+
+      const lines = [
+        `# Live API Check Report`,
+        ``,
+        `- **Status:** ${formatLiveBannerTitle(d)}`,
+        `- **URL:** \`${d.method} ${d.url}\``,
+        `- **Response Time:** ${d.latency_ms} ms (Timeout: ${d.timeout_sec}s)`,
+        `- **What Happened:** ${d.what_happened}`,
+        ``
+      ];
+      if (d.error) lines.push(`- **Error Detail:** \`${d.error}\``, ``);
+      lines.push(`## How to Fix It`);
+      steps.forEach((s, idx) => lines.push(`${idx + 1}. ${s}`));
+      if (headersText) lines.push(``, `## Response Headers`, `\`\`\`http`, headersText, `\`\`\``);
+      if (d.body_preview) lines.push(``, `## Response Body Preview`, `\`\`\``, d.body_preview, `\`\`\``);
+      return lines.join("\n");
+    }
+
+    /* Server Log Analyzer */
+    function switchLogTab(mode) {
+      const isUpload = mode === "upload";
+      el.tabUploadBtn.classList.toggle("active", isUpload);
+      el.tabPasteBtn.classList.toggle("active", !isUpload);
+      el.tabUploadBtn.setAttribute("aria-selected", String(isUpload));
+      el.tabPasteBtn.setAttribute("aria-selected", String(!isUpload));
+      el.uploadTabPanel.classList.toggle("hidden", !isUpload);
+      el.pasteTabPanel.classList.toggle("hidden", isUpload);
+      clearBanner(el.logBanner);
+    }
+
+    function setSelectedFile(file) {
+      state.selectedFile = file || null;
+      if (!file) {
+        el.selectedFileBadge.classList.add("hidden");
+        el.selectedFileBadge.textContent = "";
+        return;
+      }
+      const sizeKb = (file.size / 1024).toFixed(1);
+      el.selectedFileBadge.textContent = `${file.name} (${sizeKb} KB)`;
+      el.selectedFileBadge.classList.remove("hidden");
+      clearBanner(el.logBanner);
+    }
+
+    function computeHealth(errorRatePercent) {
+      const score = Math.max(0, Math.min(100, Math.round(100 - Number(errorRatePercent || 0))));
+      if (score >= 90) return { score, label: "Healthy", cls: "healthy" };
+      if (score >= 70) return { score, label: "Warning", cls: "warning" };
+      return { score, label: "Critical", cls: "critical" };
+    }
+
+    function getStatusColor(code) {
+      const num = Number(code);
+      if (num >= 500) return "#ef4444";
+      if (num === 429) return "#f97316";
+      if (num >= 400) return "#f59e0b";
+      if (num >= 300) return "#38bdf8";
+      return "#10b981";
+    }
+
+    function getCauseSeverity(item) {
+      const statuses = item.statuses || [];
+      const has5xx = statuses.some((s) => Number(s) >= 500);
+      if (has5xx && item.count >= 2) return { label: "Critical", cls: "critical" };
+      if (has5xx || item.count >= 3) return { label: "High", cls: "high" };
+      return { label: "Medium", cls: "medium" };
+    }
+
+    function getFixSteps(item) {
+      if (Array.isArray(item.fix_steps) && item.fix_steps.length > 0) return item.fix_steps;
+      return String(item.probable_fix || "").split(/(?:\.\s+|;\s+)/).map((s) => s.trim()).filter(Boolean);
+    }
+
+    function renderStatusChart(breakdown, totalLines) {
+      const entries = Object.entries(breakdown || {});
+      if (entries.length === 0) {
+        el.statusChartArea.innerHTML = '<p class="empty-note">No HTTP status codes detected.</p>';
+        return;
+      }
+
+      const total = entries.reduce((sum, [, count]) => sum + count, 0) || totalLines || 1;
+      const radius = 56;
+      const circumference = 2 * Math.PI * radius;
+      let cumulative = 0;
+
+      const segments = entries.map(([code, count]) => {
+        const fraction = count / total;
+        const dash = fraction * circumference;
+        const offset = -cumulative * circumference;
+        cumulative += fraction;
+        return `<circle cx="75" cy="75" r="${radius}" fill="transparent" stroke="${getStatusColor(code)}" stroke-width="16" stroke-dasharray="${dash.toFixed(2)} ${circumference.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}" />`;
+      }).join("");
+
+      const bars = entries.map(([code, count]) => {
+        const pct = Math.round((count / total) * 100);
+        const color = getStatusColor(code);
+        const isFailure = Number(code) >= 400;
+        return `
+          <div class="bar-row ${isFailure ? "clickable" : ""}" ${isFailure ? `data-status-bar="${escapeHtml(code)}"` : ""}>
+            <div class="bar-code"><span class="code-dot" style="background:${color};"></span>${escapeHtml(code)}</div>
+            <div class="bar-track"><div class="bar-fill" style="width:${pct}%; background:${color};"></div></div>
+            <div class="bar-count">${escapeHtml(count)} (${pct}%)</div>
+          </div>
+        `;
+      }).join("");
+
+      el.statusChartArea.innerHTML = `
+        <div class="chart-grid">
+          <div class="donut-wrap">
+            <svg width="150" height="150" viewBox="0 0 150 150" style="transform: rotate(-90deg);">
+              <circle cx="75" cy="75" r="${radius}" fill="transparent" stroke="rgba(255,255,255,0.06)" stroke-width="16"></circle>
+              ${segments}
+            </svg>
+            <div class="donut-center"><strong>${escapeHtml(total)}</strong><span>Responses</span></div>
+          </div>
+          <div class="bars-list">${bars}</div>
+        </div>
+      `;
+
+      el.statusChartArea.querySelectorAll("[data-status-bar]").forEach((row) => {
+        row.addEventListener("click", () => {
+          const code = row.getAttribute("data-status-bar");
+          state.selectedStatus = state.selectedStatus === code ? "ALL" : code;
+          renderFilterChips();
+          renderFilteredSections();
+        });
+      });
+    }
+
+    function renderFilterChips() {
+      const breakdown = (state.data && state.data.status_breakdown) || {};
+      const failureCodes = Object.keys(breakdown).filter((code) => Number(code) >= 400);
+      const chips = ["ALL", ...failureCodes];
+
+      el.statusFilterChips.innerHTML = chips.map((code) => {
+        const active = state.selectedStatus === code ? "active" : "";
+        const label = code === "ALL" ? "All Failures" : `HTTP ${code} (${breakdown[code]})`;
+        return `<button type="button" class="chip ${active}" data-chip="${escapeHtml(code)}">${escapeHtml(label)}</button>`;
+      }).join("");
+
+      el.statusFilterChips.querySelectorAll("[data-chip]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.selectedStatus = btn.getAttribute("data-chip");
+          renderFilterChips();
+          renderFilteredSections();
+        });
+      });
+    }
+
+    function renderFilteredSections() {
+      if (!state.data) return;
+      const query = state.searchQuery.trim().toLowerCase();
+      const statusFilter = state.selectedStatus;
+
+      const allCauses = state.data.root_causes || [];
+      const filteredCauses = allCauses.filter((item) => {
+        const matchesStatus = statusFilter === "ALL" || (item.statuses || []).map(String).includes(statusFilter);
+        if (!matchesStatus) return false;
+        if (!query) return true;
+        return [
+          item.root_cause,
+          item.what_happened || "",
+          item.probable_fix || "",
+          ...(item.fix_steps || []),
+          ...(item.endpoints || []),
+          ...(item.sample_messages || [])
+        ].join(" ").toLowerCase().includes(query);
+      });
+
+      el.causesCountNote.textContent = `Showing ${filteredCauses.length} of ${allCauses.length}`;
+      if (allCauses.length === 0) {
+        el.rootCausesContainer.innerHTML = '<p class="empty-note">Zero failures (&ge; 400) detected. Logs look healthy!</p>';
+      } else if (filteredCauses.length === 0) {
+        el.rootCausesContainer.innerHTML = '<p class="empty-note">No root causes match the current filter.</p>';
+      } else {
+        el.rootCausesContainer.innerHTML = filteredCauses.map((item) => {
+          const sev = getCauseSeverity(item);
+          const steps = getFixSteps(item);
+          const statusTags = (item.statuses || []).map((s) => `<span class="tag http">HTTP ${escapeHtml(s)}</span>`).join("");
+          const endpointTags = (item.endpoints || []).map((ep) => `<span class="tag">${escapeHtml(ep)}</span>`).join("");
+          const checklistHtml = steps.map((step) => `<li><label><input type="checkbox" /><span>${escapeHtml(step)}</span></label></li>`).join("");
+
+          return `
+            <article class="cause-card sev-${sev.cls}">
+              <div class="cause-top">
+                <div class="cause-title-wrap">
+                  <h4 class="cause-title">${escapeHtml(item.root_cause)}</h4>
+                  <span class="sev-badge ${sev.cls}">${escapeHtml(sev.label)}</span>
+                </div>
+                <span class="count-pill">${escapeHtml(item.count)} occurrence${item.count === 1 ? "" : "s"}</span>
+              </div>
+              ${item.what_happened ? `<p class="plain-summary" style="margin:0 0 10px; font-size:13.5px;"><strong>What went wrong:</strong>${escapeHtml(item.what_happened)}</p>` : ""}
+              <div class="meta-tags">${statusTags}${endpointTags}</div>
+              <div class="fix-box" style="padding:10px 14px;">
+                <div class="fix-box-title" style="margin-bottom:6px; font-size:12.5px;">Fix Checklist</div>
+                <ul class="checklist">${checklistHtml}</ul>
+              </div>
+            </article>
+          `;
+        }).join("");
+      }
+
+      const allEndpoints = state.data.top_failing_endpoints || [];
+      const filteredEndpoints = allEndpoints.filter((ep) => {
+        const epStatuses = Object.keys(ep.statuses || {});
+        const matchesStatus = statusFilter === "ALL" || epStatuses.includes(statusFilter);
+        if (!matchesStatus) return false;
+        if (!query) return true;
+        return ep.endpoint.toLowerCase().includes(query) || epStatuses.some((s) => s.includes(query));
+      });
+
+      el.endpointsCountNote.textContent = `Showing ${filteredEndpoints.length} of ${allEndpoints.length}`;
+      if (allEndpoints.length === 0) {
+        el.endpointsContainer.innerHTML = '<p class="empty-note">No failing endpoints detected.</p>';
+      } else if (filteredEndpoints.length === 0) {
+        el.endpointsContainer.innerHTML = '<p class="empty-note">No failing endpoints match the current filter.</p>';
+      } else {
+        const rows = filteredEndpoints.map((ep) => {
+          const failureCount = statusFilter === "ALL" ? ep.failures : (ep.statuses && ep.statuses[statusFilter]) || 0;
+          const statusTags = Object.entries(ep.statuses || {})
+            .map(([code, count]) => `<span class="tag http">${escapeHtml(code)} &times; ${escapeHtml(count)}</span>`)
+            .join(" ");
+          return `<tr><td class="mono">${escapeHtml(ep.endpoint)}</td><td><strong>${escapeHtml(failureCount)}</strong></td><td>${statusTags}</td></tr>`;
+        }).join("");
+        el.endpointsContainer.innerHTML = `<table><thead><tr><th>Endpoint</th><th>Failures</th><th>Statuses</th></tr></thead><tbody>${rows}</tbody></table>`;
+      }
+    }
+
+    function renderLineFilterChips() {
+      const lines = (state.data && state.data.failing_lines) || [];
+      const specificCodes = [...new Set(lines.map((l) => String(l.status)))].sort((a, b) => Number(a) - Number(b));
+      const options = [{ key: "ALL", label: `All (${lines.length})` }];
+      if (lines.some((l) => l.status >= 500)) options.push({ key: "5XX", label: "5xx" });
+      if (lines.some((l) => l.status >= 400 && l.status < 500)) options.push({ key: "4XX", label: "4xx" });
+      specificCodes.forEach((code) => options.push({ key: code, label: code }));
+
+      el.linesFilterChips.innerHTML = options.map((opt) => {
+        const active = state.linesStatusFilter === opt.key ? "active" : "";
+        return `<button type="button" class="chip ${active}" data-line-chip="${escapeHtml(opt.key)}">${escapeHtml(opt.label)}</button>`;
+      }).join("");
+
+      el.linesFilterChips.querySelectorAll("[data-line-chip]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.linesStatusFilter = btn.getAttribute("data-line-chip");
+          renderLineFilterChips();
+          renderFailingLines();
+        });
+      });
+    }
+
+    function renderFailingLines() {
+      if (!state.data) return;
+      const allLines = state.data.failing_lines || [];
+      const filter = state.linesStatusFilter;
+      const query = state.linesSearchQuery.trim().toLowerCase();
+
+      const filtered = allLines.filter((line) => {
+        if (filter === "5XX" && line.status < 500) return false;
+        if (filter === "4XX" && (line.status < 400 || line.status >= 500)) return false;
+        if (filter !== "ALL" && filter !== "5XX" && filter !== "4XX" && String(line.status) !== filter) return false;
+        if (!query) return true;
+        return [line.raw, line.endpoint, line.msg, String(line.status)].join(" ").toLowerCase().includes(query);
+      });
+
+      el.linesCountNote.textContent = `Showing ${filtered.length} of ${allLines.length}`;
+      if (allLines.length === 0) {
+        el.failingLinesContainer.innerHTML = '<div style="padding:12px;"><p class="empty-note">No failing log lines found.</p></div>';
+        return;
+      }
+      if (filtered.length === 0) {
+        el.failingLinesContainer.innerHTML = '<div style="padding:12px;"><p class="empty-note">No failing lines match your search.</p></div>';
+        return;
+      }
+
+      el.failingLinesContainer.innerHTML = filtered.map((line) => {
+        const latencyText = line.latency_ms !== null && line.latency_ms !== undefined ? `${line.latency_ms}ms` : "-";
+        const color = getStatusColor(line.status);
+        return `
+          <div class="log-line-row">
+            <span class="line-num">L${escapeHtml(line.line_number)}</span>
+            <span><span class="tag http" style="border-color:${color}66; color:${color};">${escapeHtml(line.status)}</span></span>
+            <span class="line-latency">${escapeHtml(latencyText)}</span>
+            <span class="line-raw">${escapeHtml(line.raw)}</span>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderAnalysis(data, sourceLabel) {
+      state.data = data;
+      state.sourceLabel = sourceLabel;
+      state.selectedStatus = "ALL";
+      state.searchQuery = "";
+      state.linesStatusFilter = "ALL";
+      state.linesSearchQuery = "";
+      el.searchInput.value = "";
+      el.linesSearchInput.value = "";
+
+      const health = computeHealth(data.error_rate_percent);
+      el.healthBadge.className = "health-badge " + health.cls;
+      el.healthScoreNum.textContent = health.score;
+      el.healthStatusText.textContent = health.label;
+      el.sourceTag.textContent = "Source: " + sourceLabel;
+
+      el.statTotalLines.textContent = data.total_lines;
+      el.statFailureCount.textContent = data.failure_count;
+      el.statErrorRate.textContent = data.error_rate_percent + "%";
+      el.statAvgLatency.textContent = data.avg_latency_ms + " ms";
+
+      renderStatusChart(data.status_breakdown, data.total_lines);
+      renderFilterChips();
+      renderFilteredSections();
+      renderLineFilterChips();
+      renderFailingLines();
+
+      el.serverLogsSection.open = true;
+      el.resultsSection.classList.remove("hidden");
+    }
+
+    function buildLogMarkdownReport() {
+      if (!state.data) return "";
+      const d = state.data;
+      const health = computeHealth(d.error_rate_percent);
+      const statusSummary = Object.entries(d.status_breakdown || {}).map(([c, n]) => `\`${c}\`: ${n}`).join(" | ");
+      const lines = [
+        `# API Log Root Cause Report`,
+        ``,
+        `- **Source:** \`${state.sourceLabel}\``,
+        `- **API Health Score:** **${health.score}/100 (${health.label})**`,
+        `- **Total Lines:** ${d.total_lines} | **Failures:** ${d.failure_count} (${d.error_rate_percent}%) | **Avg Latency:** ${d.avg_latency_ms} ms`,
+        `- **Status Breakdown:** ${statusSummary || "None"}`,
+        ``,
+        `## Top Failing Endpoints`
+      ];
+      if ((d.top_failing_endpoints || []).length === 0) {
+        lines.push(`- None`);
+      } else {
+        d.top_failing_endpoints.forEach((ep) => {
+          const breakdown = Object.entries(ep.statuses || {}).map(([c, n]) => `${c} (${n})`).join(", ");
+          lines.push(`- \`${ep.endpoint}\` — **${ep.failures}** failures (${breakdown})`);
+        });
+      }
+      lines.push(``, `## Root Causes & Fix Checklists`);
+      if ((d.root_causes || []).length === 0) {
+        lines.push(`- No failures detected.`);
+      } else {
+        d.root_causes.forEach((rc, idx) => {
+          const sev = getCauseSeverity(rc).label;
+          const steps = getFixSteps(rc);
+          lines.push(
+            ``,
+            `### ${idx + 1}. [${sev}] ${rc.root_cause} (${rc.count}x)`,
+            `- **Affected Statuses:** ${(rc.statuses || []).join(", ")}`,
+            `- **Affected Endpoints:** ${(rc.endpoints || []).map((e) => `\`${e}\``).join(", ")}`
+          );
+          if (rc.what_happened) lines.push(`- **What Went Wrong:** ${rc.what_happened}`);
+          lines.push(`- **Fix Checklist:**`);
+          steps.forEach((s) => lines.push(`  - [ ] ${s}`));
+        });
+      }
+      return lines.join("\n");
+    }
+
+    async function postLogAnalysis(url, options, sourceLabel) {
+      clearBanner(el.logBanner);
+      setLoading(true);
+      showBanner(el.logBanner, "Analyzing " + sourceLabel + "...", "info");
+      try {
+        const res = await fetch(url, { method: "POST", ...options });
+        const payload = await res.json();
+        if (!res.ok) throw new Error(payload.detail || "Analysis request failed.");
+        clearBanner(el.logBanner);
+        renderAnalysis(payload, sourceLabel);
+      } catch (err) {
+        showBanner(el.logBanner, err.message || "Unable to analyze logs.", "error");
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    async function copyTextWithToast(text) {
+      if (!text) return;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const temp = document.createElement("textarea");
+          temp.value = text;
+          temp.style.position = "fixed";
+          temp.style.opacity = "0";
+          document.body.appendChild(temp);
+          temp.select();
+          document.execCommand("copy");
+          document.body.removeChild(temp);
+        }
+        showToast("Copied!");
+      } catch {
+        showBanner(el.liveBanner, "Clipboard access was blocked by the browser.", "error");
+      }
+    }
+
+    function downloadMarkdown(md, filename) {
+      if (!md) return;
+      const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast("Downloaded .md!");
+    }
+
+    /* Event Listeners */
+    document.querySelectorAll("[data-test-url]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        el.liveUrlInput.value = btn.getAttribute("data-test-url") || "";
+        el.liveMethodSelect.value = btn.getAttribute("data-test-method") || "GET";
+        runLiveUrlCheck();
+      });
+    });
+
+    el.checkLiveUrlBtn.addEventListener("click", runLiveUrlCheck);
+    el.liveUrlInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        runLiveUrlCheck();
+      }
+    });
+
+    el.copyLiveReportBtn.addEventListener("click", () => copyTextWithToast(buildLiveMarkdownReport()));
+    el.downloadLiveMdBtn.addEventListener("click", () => downloadMarkdown(buildLiveMarkdownReport(), "live-api-check-report.md"));
+
+    el.tabUploadBtn.addEventListener("click", () => switchLogTab("upload"));
+    el.tabPasteBtn.addEventListener("click", () => switchLogTab("paste"));
+
+    document.querySelectorAll("[data-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const preset = SCENARIO_PRESETS[btn.getAttribute("data-preset")];
+        if (!preset) return;
+        switchLogTab("paste");
+        el.rawLogsTextarea.value = preset.logs;
+        const virtualFile = new File([preset.logs], preset.filename, { type: "text/plain" });
+        const formData = new FormData();
+        formData.append("file", virtualFile);
+        postLogAnalysis("/api/analyze-file", { body: formData }, preset.label);
+      });
+    });
+
+    el.browseFileBtn.addEventListener("click", () => el.fileInput.click());
+    el.fileInput.addEventListener("change", () => setSelectedFile(el.fileInput.files && el.fileInput.files[0]));
+
+    ["dragenter", "dragover"].forEach((evt) => {
+      el.dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        el.dropzone.classList.add("drag-over");
+      });
+    });
+
+    ["dragleave", "drop"].forEach((evt) => {
+      el.dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        el.dropzone.classList.remove("drag-over");
+      });
+    });
+
+    el.dropzone.addEventListener("drop", (e) => {
+      const dropped = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (dropped) setSelectedFile(dropped);
+    });
+
+    el.analyzeFileBtn.addEventListener("click", () => {
+      const file = state.selectedFile || (el.fileInput.files && el.fileInput.files[0]);
+      if (!file) {
+        showBanner(el.logBanner, "Please drop or browse a log file before analyzing.", "error");
+        return;
+      }
+      const formData = new FormData();
+      formData.append("file", file);
+      postLogAnalysis("/api/analyze-file", { body: formData }, file.name);
+    });
+
+    el.analyzePasteBtn.addEventListener("click", () => {
+      const rawText = el.rawLogsTextarea.value;
+      if (!rawText.trim()) {
+        showBanner(el.logBanner, "Please paste raw log lines before analyzing.", "error");
+        return;
+      }
+      const virtualFile = new File([rawText], "pasted-logs.log", { type: "text/plain" });
+      const formData = new FormData();
+      formData.append("file", virtualFile);
+      postLogAnalysis("/api/analyze-file", { body: formData }, "pasted-logs.log");
+    });
+
+    el.clearPasteBtn.addEventListener("click", () => {
+      el.rawLogsTextarea.value = "";
+      clearBanner(el.logBanner);
+    });
+
+    el.runSampleBtn.addEventListener("click", () => {
+      postLogAnalysis("/api/analyze-sample", {}, "sample crash log");
+    });
+
+    el.searchInput.addEventListener("input", (e) => {
+      state.searchQuery = e.target.value;
+      renderFilteredSections();
+    });
+
+    el.linesSearchInput.addEventListener("input", (e) => {
+      state.linesSearchQuery = e.target.value;
+      renderFailingLines();
+    });
+
+    el.copyReportBtn.addEventListener("click", () => copyTextWithToast(buildLogMarkdownReport()));
+    el.downloadMdBtn.addEventListener("click", () => downloadMarkdown(buildLogMarkdownReport(), "api-log-incident-report.md"));
+  </script>
+</body>
+</html>
